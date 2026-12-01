@@ -38,7 +38,10 @@ pub fn find_workspace() -> Option<DetectedWorkspace> {
             stub: executable_dir.join("stub.exe"),
             client: executable_dir.join("client.exe"),
             backend: executable_dir.join("backend.exe"),
-            client_assets: executable_dir.join("assets"),
+            client_assets: {
+                let assets = executable_dir.join("assets");
+                assets.is_dir().then_some(assets)
+            },
             build_dir: executable_dir.join("build"),
         });
     }
@@ -67,13 +70,7 @@ fn from_workspace_root(root: &Path) -> DetectedWorkspace {
         root.join(r"voidbackend\target\debug\backend.exe"),
     ])
     .unwrap_or_else(|| root.join(r"voidbackend\target\release\backend.exe"));
-    let client_assets = [
-        root.join(r"voidclient\dist\client\assets"),
-        root.join(r"voidclient\build\client\assets"),
-    ]
-    .into_iter()
-    .find(|path| path.is_dir())
-    .unwrap_or_else(|| root.join(r"voidclient\dist\client\assets"));
+    let client_assets = None;
     let build_dir = root.join(r"anyinstaller-packager-gui\target\gui-build");
 
     DetectedWorkspace {

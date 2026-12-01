@@ -341,20 +341,21 @@ pub struct DetectedWorkspace {
     pub stub: PathBuf,
     pub client: PathBuf,
     pub backend: PathBuf,
-    pub client_assets: PathBuf,
+    pub client_assets: Option<PathBuf>,
     pub build_dir: PathBuf,
 }
 
 impl DetectedWorkspace {
     pub fn found_count(&self) -> usize {
         [
-            &self.packager,
-            &self.stub,
-            &self.client,
-            &self.backend,
-            &self.client_assets,
+            Some(&self.packager),
+            Some(&self.stub),
+            Some(&self.client),
+            Some(&self.backend),
+            self.client_assets.as_ref(),
         ]
         .into_iter()
+        .flatten()
         .filter(|path| path.exists())
         .count()
     }

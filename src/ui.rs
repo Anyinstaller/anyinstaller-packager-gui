@@ -1224,9 +1224,9 @@ fn inputs_step(state: &State, p: Paint) -> El {
                 state,
                 "field-client-assets",
                 "客户端资源目录（assets，可选）",
-                "PyInstaller 目录式构建的 assets 目录，内容会合并进构建资源",
+                "仅当客户端需要外部运行时资源时填写；Rune 等单文件客户端留空",
                 &state.client_assets_edit,
-                r"voidclient\dist\client\assets",
+                r"可选：path\to\client\assets",
                 PathTarget::ClientAssets,
                 state
                     .issue(UiField::ClientAssets)

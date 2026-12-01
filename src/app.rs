@@ -669,6 +669,8 @@ impl State {
                 set_edit_path(&mut self.client_edit, &installed.executable);
                 if let Some(assets) = &installed.assets_dir {
                     set_edit_path(&mut self.client_assets_edit, assets);
+                } else {
+                    self.client_assets_edit.replace_text(String::new());
                 }
             }
             market::ComponentKind::Backend => {
@@ -718,7 +720,11 @@ impl State {
         set_if_present(&mut self.stub_edit, &detected.stub);
         set_if_present(&mut self.client_edit, &detected.client);
         set_if_present(&mut self.backend_edit, &detected.backend);
-        set_if_present(&mut self.client_assets_edit, &detected.client_assets);
+        if let Some(assets) = &detected.client_assets {
+            set_edit_path(&mut self.client_assets_edit, assets);
+        } else {
+            self.client_assets_edit.replace_text(String::new());
+        }
         set_edit_path(&mut self.build_dir_edit, &detected.build_dir);
         let output_name = format!(
             "{} Setup.exe",
@@ -950,6 +956,8 @@ impl State {
             set_edit_path(&mut self.client_edit, &client);
             if assets.is_dir() {
                 set_edit_path(&mut self.client_assets_edit, &assets);
+            } else {
+                self.client_assets_edit.replace_text(String::new());
             }
             imported.push("client");
         }

@@ -14,7 +14,7 @@
 - **背景完整支持**：默认白色、图片、`#RRGGBB` 纯色，以及 `acrylic`、`acrylicBlur`、`mica`、`windowsManaged`、`transparent`。
 - **配置往返**：载入和保存 `config.toml`；保存时保留原文件中的注释和未知键。
 - **构建目录整理**：把 stub、client、backend、payload 自动同步为 packager 要求的固定文件名。
-- **客户端资源合并**：选择 PyInstaller onedir 的 `assets` 目录，递归合并到 `build/assets`。
+- **客户端资源合并（可选）**：仅当客户端需要外部运行时资源时选择目录并递归合并到 `build/assets`；Rune 单文件客户端可留空。
 - **签名模式**：本地未签名、当前用户证书存储指纹、PFX 文件；未签名仅适合调试，不推荐正式发布。
 - **组件市场**：直接集成在“运行组件”页，可从 jsDelivr 选择/下载客户端、后端和 stub，或导入本机组件，并强制校验 SHA-256。
 - **独立设置页**：集中管理界面语言、GitHub 加速、出口 IP 自动检测、工作区组件自动定位和本机缓存路径。
@@ -84,7 +84,7 @@ dist\
 1. 做一轮快速预校验，并将 UI 定位到第一项错误。
 2. 创建构建目录。
 3. 把输入文件同步为 `stub.exe`、`client.exe`、`backend.exe`、`payload.zip`。
-4. 递归合并客户端资源到 `assets/`。
+4. 如填写了客户端资源目录，递归合并其内容到 `assets/`。
 5. 写入无 BOM 的 UTF-8 `config.toml`。
 6. 创建输出父目录。
 7. 在后台运行 `packager build ...`。

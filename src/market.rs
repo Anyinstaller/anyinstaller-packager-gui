@@ -708,9 +708,6 @@ fn validate_component(component: &Component) -> Result<()> {
     if let Some(assets) = &component.assets_dir {
         validate_relative_file(assets, "assets_dir")?;
     }
-    if component.kind == ComponentKind::Client && component.assets_dir.is_none() {
-        bail!("client 组件 {} 必须提供 assets_dir", component.id);
-    }
     if !component.homepage.is_empty() {
         validate_http_url(&component.homepage, "component.homepage")?;
     }
@@ -954,5 +951,18 @@ mod tests {
     #[test]
     fn validates_component_fields() {
         assert!(validate_component(&component()).is_ok());
+    }
+
+    #[test]
+    fn client_component_may_omit_assets_dir() {
+        let mut client = component();
+        client.id = "official-single-file-client".into();
+        client.kind = ComponentKind::Client;
+        client.repository = "Anyinstaller/voidclient".into();
+        client.asset = "voidclient-windows-x64.zip".into();
+        client.executable = "client.exe".into();
+        client.assets_dir = None;
+
+        assert!(validate_component(&client).is_ok());
     }
 }

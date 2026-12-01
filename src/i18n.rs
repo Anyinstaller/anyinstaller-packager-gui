@@ -177,7 +177,7 @@ static EN_FALLBACK: &[(&str, &str)] = &[
     ("payload.zip 是安装载荷；客户端 assets 会递归合并到 build/assets。", "payload.zip is the installation payload; client assets are merged into build/assets."),
     ("ZIP 至少包含一个文件，只允许 store/deflate", "ZIP must contain at least one file and use only store/deflate"),
     ("客户端资源目录（assets，可选）", "Client assets directory (optional)"),
-    ("PyInstaller 目录式构建的 assets 目录，内容会合并进构建资源", "PyInstaller onedir assets directory; its contents are merged into build assets"),
+    ("仅当客户端需要外部运行时资源时填写；Rune 等单文件客户端留空", "Only for clients with external runtime assets; leave empty for single-file clients such as Rune"),
     ("同步是合并写入，不会在打包前删除构建目录中已有的资源文件。", "Synchronization is additive and does not delete existing build assets."),
     ("尚未载入组件目录。", "The component index has not been loaded."),
     ("正在通过 jsDelivr 获取组件目录...", "Loading the component index through jsDelivr..."),
