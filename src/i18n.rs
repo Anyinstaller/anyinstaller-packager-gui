@@ -238,11 +238,14 @@ static EN_FALLBACK: &[(&str, &str)] = &[
     ("使用当前 GitHub 加速设置；构建期间不能更新。", "Uses the current GitHub acceleration settings; unavailable while building."),
     ("更新只替换 packager.exe，不会修改 AIP 配置、构建目录或输入文件。", "The update replaces only packager.exe; AIP configuration, build directories, and input files are unchanged."),
     ("正在检查 packager 更新...", "Checking packager updates..."),
+    ("正在解析最新 Release 版本...", "Resolving the latest release version..."),
     ("正在读取最新 Release 的 SHA-256...", "Reading SHA-256 from the latest release..."),
     ("正在通过 GitHub 加速下载 packager...", "Downloading packager through GitHub acceleration..."),
     ("正在从 GitHub 直接下载 packager...", "Downloading packager directly from GitHub..."),
     ("正在校验并解压 packager...", "Verifying and extracting packager..."),
-    ("正在安装 packager...", "Installing packager..."),];
+    ("正在安装 packager...", "Installing packager..."),
+    ("packager 更新线程意外退出。", "The packager update thread exited unexpectedly."),
+];
 
 static TRANSLATIONS: &[Translation] = translations![
     ("AIP 配置", "AIP configuration", "AIP कॉन्फ़िग", "Configuración AIP", "Configuration AIP", "إعدادات AIP"),

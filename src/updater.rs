@@ -116,11 +116,14 @@ fn update_inner(
         wake,
         UpdateEvent::Message("正在读取最新 Release 的 SHA-256...".into()),
     );
-    let expected = fetch_checksum(acceleration, &agent)?;
+    let release_tag = market::fetch_latest_release_tag(&agent, PACKAGER_REPOSITORY)?;
+    let expected = fetch_checksum(acceleration, &agent, &release_tag)?;
 
     let agent = market::http_agent(Duration::from_secs(300));
     let mut last_error = None;
-    for (accelerated, url) in release_urls(PACKAGER_ASSET, acceleration, Some(&expected))? {
+    for (accelerated, url) in
+        release_urls(PACKAGER_ASSET, acceleration, Some(&expected), &release_tag)?
+    {
         send(
             sender,
             wake,
@@ -187,9 +190,10 @@ fn update_inner(
 fn fetch_checksum(
     acceleration: &GithubAccelerationSettings,
     agent: &ureq::Agent,
+    release_tag: &str,
 ) -> Result<String> {
     let mut last_error = None;
-    for (_, url) in release_urls(PACKAGER_CHECKSUM_ASSET, acceleration, None)? {
+    for (_, url) in release_urls(PACKAGER_CHECKSUM_ASSET, acceleration, None, release_tag)? {
         let result = (|| -> Result<String> {
             let mut response = agent
                 .get(&url)
@@ -407,20 +411,16 @@ fn release_urls(
     asset: &str,
     acceleration: &GithubAccelerationSettings,
     cache_token: Option<&str>,
+    release_tag: &str,
 ) -> Result<Vec<(bool, String)>> {
-    let direct =
-        format!("https://github.com/{PACKAGER_REPOSITORY}/releases/latest/download/{asset}");
-    if !acceleration.enabled {
-        return Ok(vec![(false, direct)]);
-    }
-    let prefix = market::normalize_accelerator_prefix(&acceleration.prefix)?;
-    let accelerated = match cache_token {
-        Some(token) => format!("{prefix}{direct}?v={}", &token[..token.len().min(12)]),
-        None => format!("{prefix}{direct}"),
-    };
-    Ok(vec![(true, accelerated), (false, direct)])
+    market::release_asset_urls(
+        PACKAGER_REPOSITORY,
+        asset,
+        release_tag,
+        acceleration,
+        cache_token,
+    )
 }
-
 fn stamp() -> String {
     format!(
         "{}-{}",
@@ -459,14 +459,24 @@ mod tests {
             enabled: true,
             prefix: "https://gh.example/".into(),
         };
-        let urls = release_urls(PACKAGER_ASSET, &acceleration, Some("abcdef1234567890")).unwrap();
-        assert_eq!(urls.len(), 2);
+        let urls = release_urls(
+            PACKAGER_ASSET,
+            &acceleration,
+            Some("abcdef1234567890"),
+            "v0.1.2",
+        )
+        .unwrap();
+        assert_eq!(urls.len(), 3);
         assert!(urls[0].0);
-        assert!(urls[0]
-            .1
-            .starts_with("https://gh.example/https://github.com/Anyinstaller/packager/"));
-        assert!(urls[0].1.ends_with("?v=abcdef123456"));
-        assert!(!urls[1].0);
+        assert_eq!(
+            urls[0].1,
+            "https://gh.example/github.com/Anyinstaller/packager/releases/download/v0.1.2/packager-windows-x64.zip?v=abcdef123456"
+        );
+        assert_eq!(
+            urls[1].1,
+            "https://gh.example/https://github.com/Anyinstaller/packager/releases/download/v0.1.2/packager-windows-x64.zip?v=abcdef123456"
+        );
+        assert!(!urls[2].0);
     }
 
     #[test]
@@ -488,7 +498,10 @@ mod tests {
         let wake: Waker = std::sync::Arc::new(|| {});
         let outcome = update(
             &target,
-            &GithubAccelerationSettings::default(),
+            &GithubAccelerationSettings {
+                enabled: true,
+                prefix: market::DEFAULT_GITHUB_ACCELERATOR.into(),
+            },
             &sender,
             &wake,
         )

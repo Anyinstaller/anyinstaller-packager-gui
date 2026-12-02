@@ -22,6 +22,7 @@ pub const DEFAULT_GITHUB_ACCELERATOR: &str = "https://gh.meali.top/";
 const USER_AGENT: &str = concat!("Anyinstaller-Packager-GUI/", env!("CARGO_PKG_VERSION"));
 const MAX_CATALOG_BYTES: u64 = 256 * 1024;
 const MAX_REGION_BYTES: u64 = 64 * 1024;
+const MAX_RELEASE_API_BYTES: u64 = 256 * 1024;
 const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 10_000;
 const MAX_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
@@ -125,6 +126,10 @@ pub enum MarketEvent {
     },
 }
 
+#[derive(Deserialize)]
+struct LatestRelease {
+    tag_name: String,
+}
 #[derive(Deserialize)]
 struct RegionResponse {
     success: bool,
@@ -262,14 +267,67 @@ pub fn normalize_accelerator_prefix(value: &str) -> Result<String> {
     Ok(value)
 }
 
-pub fn direct_release_url(component: &Component) -> String {
-    direct_asset_url(component, &component.asset)
+pub(crate) fn fetch_latest_release_tag(agent: &ureq::Agent, repository: &str) -> Result<String> {
+    validate_repository(repository)?;
+    let url = format!("https://api.github.com/repos/{repository}/releases/latest");
+    let mut response = agent
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .with_context(|| format!("无法读取最新 Release 元数据：{url}"))?;
+    let text = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_RELEASE_API_BYTES)
+        .read_to_string()
+        .context("读取 GitHub Release API 响应失败")?;
+    let release: LatestRelease =
+        serde_json::from_str(&text).context("GitHub Release API 响应无效")?;
+    validate_release_tag(&release.tag_name)?;
+    Ok(release.tag_name)
 }
 
-fn direct_asset_url(component: &Component, asset: &str) -> String {
+pub(crate) fn release_asset_urls(
+    repository: &str,
+    asset: &str,
+    tag: &str,
+    acceleration: &GithubAccelerationSettings,
+    cache_token: Option<&str>,
+) -> Result<Vec<(bool, String)>> {
+    validate_repository(repository)?;
+    validate_release_part(asset, "asset")?;
+    validate_release_tag(tag)?;
+    let direct = format!("https://github.com/{repository}/releases/download/{tag}/{asset}");
+    if !acceleration.enabled {
+        return Ok(vec![(false, direct)]);
+    }
+
+    let prefix = normalize_accelerator_prefix(&acceleration.prefix)?;
+    let path = format!("github.com/{repository}/releases/download/{tag}/{asset}");
+    let mut accelerated = format!("{prefix}{path}");
+    let classic = format!("{prefix}{direct}");
+    let token_suffix = cache_token.map(|sha256| format!("?v={}", &sha256[..sha256.len().min(12)]));
+    if let Some(suffix) = token_suffix.as_deref() {
+        accelerated.push_str(suffix);
+    }
+
+    let mut urls = Vec::with_capacity(3);
+    urls.push((true, accelerated));
+    if classic != format!("{prefix}{path}") {
+        let mut classic = classic;
+        if let Some(suffix) = token_suffix.as_deref() {
+            classic.push_str(suffix);
+        }
+        urls.push((true, classic));
+    }
+    urls.push((false, direct));
+    Ok(urls)
+}
+
+pub fn direct_release_url(component: &Component, tag: &str) -> String {
     format!(
-        "https://github.com/{}/releases/latest/download/{}",
-        component.repository, asset
+        "https://github.com/{}/releases/download/{tag}/{}",
+        component.repository, component.asset
     )
 }
 
@@ -277,29 +335,45 @@ pub fn download_urls(
     component: &Component,
     acceleration: &GithubAccelerationSettings,
     sha256: &str,
+    tag: &str,
 ) -> Result<Vec<String>> {
-    let direct = direct_release_url(component);
-    if !acceleration.enabled {
-        return Ok(vec![direct]);
-    }
-    let prefix = normalize_accelerator_prefix(&acceleration.prefix)?;
-    let token = sha256.get(..12).unwrap_or(sha256);
-    Ok(vec![format!("{prefix}{direct}?v={token}"), direct])
+    Ok(release_asset_urls(
+        &component.repository,
+        &component.asset,
+        tag,
+        acceleration,
+        Some(sha256),
+    )?
+    .into_iter()
+    .map(|(_, url)| url)
+    .collect())
 }
 
 fn asset_urls(
     component: &Component,
     asset: &str,
     acceleration: &GithubAccelerationSettings,
+    tag: &str,
 ) -> Result<Vec<String>> {
-    let direct = direct_asset_url(component, asset);
-    if !acceleration.enabled {
-        return Ok(vec![direct]);
-    }
-    let prefix = normalize_accelerator_prefix(&acceleration.prefix)?;
-    Ok(vec![format!("{prefix}{direct}"), direct])
+    Ok(
+        release_asset_urls(&component.repository, asset, tag, acceleration, None)?
+            .into_iter()
+            .map(|(_, url)| url)
+            .collect(),
+    )
 }
 
+fn validate_release_tag(tag: &str) -> Result<()> {
+    if tag.is_empty()
+        || tag.len() > 128
+        || !tag
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    {
+        bail!("Release tag 无效：{tag}");
+    }
+    Ok(())
+}
 pub fn installed_component(component: &Component) -> Option<InstalledComponent> {
     let root = cache_root().join(&component.id);
     let entries = std::fs::read_dir(root).ok()?;
@@ -356,7 +430,8 @@ fn download_and_install(
             message: "正在读取最新 Release 的 SHA-256...".into(),
         },
     );
-    let sha256 = fetch_latest_checksum(component, acceleration, &agent)?;
+    let tag = fetch_latest_release_tag(&agent, &component.repository)?;
+    let sha256 = fetch_latest_checksum(component, acceleration, &agent, &tag)?;
     if let Some(existing) = installed_component_for_hash(component, &sha256) {
         send(
             sender,
@@ -381,11 +456,11 @@ fn download_and_install(
             .as_millis()
     );
     let zip_path = cache.join(format!(".download-{stamp}.zip"));
-    let urls = download_urls(component, acceleration, &sha256)?;
+    let urls = download_urls(component, acceleration, &sha256, &tag)?;
     let mut last_error = None;
 
     for url in urls {
-        let accelerated = url != direct_release_url(component);
+        let accelerated = url != direct_release_url(component, &tag);
         send(
             sender,
             wake,
@@ -468,11 +543,9 @@ fn fetch_latest_checksum(
     component: &Component,
     acceleration: &GithubAccelerationSettings,
     agent: &ureq::Agent,
+    tag: &str,
 ) -> Result<String> {
-    let mut urls = asset_urls(component, &component.checksum_asset, acceleration)?;
-    if urls.len() > 1 {
-        urls.reverse();
-    }
+    let urls = asset_urls(component, &component.checksum_asset, acceleration, tag)?;
     let mut last_error = None;
     for url in urls {
         let result = (|| -> Result<String> {
@@ -849,28 +922,69 @@ mod tests {
                 prefix: "https://gh.meali.top".into(),
             },
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "v0.1.2",
         )
         .unwrap();
-        assert_eq!(urls.len(), 2);
+        assert_eq!(urls.len(), 3);
         assert_eq!(
             urls[0],
-            "https://gh.meali.top/https://github.com/Anyinstaller/voidbackend/releases/latest/download/backend-windows-x64.zip?v=0123456789ab"
+            "https://gh.meali.top/github.com/Anyinstaller/voidbackend/releases/download/v0.1.2/backend-windows-x64.zip?v=0123456789ab"
         );
-        assert!(urls[1].starts_with("https://github.com/"));
+        assert_eq!(
+            urls[1],
+            "https://gh.meali.top/https://github.com/Anyinstaller/voidbackend/releases/download/v0.1.2/backend-windows-x64.zip?v=0123456789ab"
+        );
+        assert_eq!(
+            urls[2],
+            "https://github.com/Anyinstaller/voidbackend/releases/download/v0.1.2/backend-windows-x64.zip"
+        );
     }
 
+    #[test]
+    #[ignore = "reads the official packager release checksum through the default accelerator"]
+    fn default_acceleration_can_read_latest_release_checksum() {
+        let agent = http_agent(Duration::from_secs(60));
+        let tag = fetch_latest_release_tag(&agent, "Anyinstaller/packager").unwrap();
+        let acceleration = GithubAccelerationSettings {
+            enabled: true,
+            prefix: DEFAULT_GITHUB_ACCELERATOR.into(),
+        };
+        let urls = release_asset_urls(
+            "Anyinstaller/packager",
+            "SHA256SUMS.txt",
+            &tag,
+            &acceleration,
+            None,
+        )
+        .unwrap();
+        assert!(urls[0].0);
+        assert!(urls[0]
+            .1
+            .starts_with("https://gh.meali.top/github.com/Anyinstaller/packager/"));
+        let mut response = agent.get(&urls[0].1).call().unwrap();
+        let text = response
+            .body_mut()
+            .with_config()
+            .limit(64 * 1024)
+            .read_to_string()
+            .unwrap();
+        assert!(parse_checksum_asset(&text, "packager-windows-x64.zip").is_ok());
+    }
     #[test]
     fn disabled_acceleration_uses_direct_url_only() {
         let urls = download_urls(
             &component(),
             &GithubAccelerationSettings::default(),
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "v0.1.2",
         )
         .unwrap();
         assert_eq!(urls.len(), 1);
-        assert!(urls[0].starts_with("https://github.com/"));
+        assert_eq!(
+            urls[0],
+            "https://github.com/Anyinstaller/voidbackend/releases/download/v0.1.2/backend-windows-x64.zip"
+        );
     }
-
     #[test]
     #[ignore = "queries ipwho.is over the network"]
     fn detects_exit_region_from_ipwho() {
