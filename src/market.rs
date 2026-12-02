@@ -497,7 +497,7 @@ fn fetch_latest_checksum(
     Err(last_error.unwrap_or_else(|| anyhow::anyhow!("无法获取 SHA-256 校验文件")))
 }
 
-fn parse_checksum_asset(text: &str, asset: &str) -> Result<String> {
+pub(crate) fn parse_checksum_asset(text: &str, asset: &str) -> Result<String> {
     for line in text.lines() {
         let mut fields = line.split_whitespace();
         let Some(hash) = fields.next() else {
@@ -589,7 +589,7 @@ fn download_to_file(
     Ok(())
 }
 
-fn verify_sha256(path: &Path, expected: &str) -> Result<()> {
+pub(crate) fn verify_sha256(path: &Path, expected: &str) -> Result<()> {
     let mut file = File::open(path).context("无法打开下载文件进行哈希校验")?;
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
@@ -782,7 +782,7 @@ fn validate_http_url(value: &str, field: &str) -> Result<()> {
     Ok(())
 }
 
-fn http_agent(timeout: Duration) -> ureq::Agent {
+pub(crate) fn http_agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .user_agent(USER_AGENT)

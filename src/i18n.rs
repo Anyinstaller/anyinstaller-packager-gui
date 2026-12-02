@@ -230,7 +230,19 @@ static EN_FALLBACK: &[(&str, &str)] = &[
     ("已导入自定义组件：{}", "Imported custom components: {}"),
     ("已应用市场组件：{} {}", "Applied marketplace component: {} {}"),
     ("正在准备构建目录...", "Preparing the build directory..."),
-];
+    ("更新 packager", "Update packager"),
+    ("从官方 GitHub Release 下载最新 packager.exe，校验 SHA-256 后原子替换当前文件。", "Download the latest packager.exe from the official GitHub Release, verify SHA-256, and atomically replace the current file."),
+    ("当前 packager", "Current packager"),
+    ("未选择 packager.exe", "No packager.exe selected"),
+    ("检查并更新 packager", "Check and update packager"),
+    ("使用当前 GitHub 加速设置；构建期间不能更新。", "Uses the current GitHub acceleration settings; unavailable while building."),
+    ("更新只替换 packager.exe，不会修改 AIP 配置、构建目录或输入文件。", "The update replaces only packager.exe; AIP configuration, build directories, and input files are unchanged."),
+    ("正在检查 packager 更新...", "Checking packager updates..."),
+    ("正在读取最新 Release 的 SHA-256...", "Reading SHA-256 from the latest release..."),
+    ("正在通过 GitHub 加速下载 packager...", "Downloading packager through GitHub acceleration..."),
+    ("正在从 GitHub 直接下载 packager...", "Downloading packager directly from GitHub..."),
+    ("正在校验并解压 packager...", "Verifying and extracting packager..."),
+    ("正在安装 packager...", "Installing packager..."),];
 
 static TRANSLATIONS: &[Translation] = translations![
     ("AIP 配置", "AIP configuration", "AIP कॉन्फ़िग", "Configuración AIP", "Configuration AIP", "إعدادات AIP"),

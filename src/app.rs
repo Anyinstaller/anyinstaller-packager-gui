@@ -19,6 +19,7 @@ use crate::model::{
     SignMode, Step, UiField,
 };
 use crate::settings::{self, GithubAccelerationSettings, GuiSettings};
+use crate::updater::{self, UpdateEvent};
 use crate::validation;
 
 pub const DEFAULT_TIMESTAMP_URL: &str = "http://timestamp.digicert.com";
@@ -31,6 +32,12 @@ pub struct MarketDownload {
     pub total: Option<u64>,
 }
 
+#[derive(Clone, Debug)]
+pub struct PackagerUpdate {
+    pub message: String,
+    pub received: u64,
+    pub total: Option<u64>,
+}
 pub struct State {
     pub step: Step,
     pub language: Language,
@@ -87,6 +94,9 @@ pub struct State {
     pub market_receiver: Option<Receiver<MarketEvent>>,
     pub market_download: Option<MarketDownload>,
     pub installed_market: Vec<InstalledComponent>,
+
+    pub packager_update: Option<PackagerUpdate>,
+    pub update_receiver: Option<Receiver<UpdateEvent>>,
 
     pub waker: Option<Waker>,
 }
@@ -157,6 +167,9 @@ impl Default for State {
             market_receiver: None,
             market_download: None,
             installed_market: Vec::new(),
+
+            packager_update: None,
+            update_receiver: None,
 
             waker: None,
         }
@@ -245,6 +258,33 @@ pub fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         apply_market_event(state, event, tx);
     }
 
+    let mut update_events = Vec::new();
+    let mut update_disconnected = false;
+    if let Some(receiver) = state.update_receiver.as_ref() {
+        loop {
+            match receiver.try_recv() {
+                Ok(event) => {
+                    update_events.push(event);
+                    changed = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    update_disconnected = true;
+                    break;
+                }
+            }
+        }
+    }
+    for event in update_events {
+        apply_update_event(state, event);
+    }
+    if update_disconnected && state.packager_update.is_some() {
+        apply_update_event(
+            state,
+            UpdateEvent::Failed("packager 更新线程意外退出。".into()),
+        );
+        changed = true;
+    }
     if state.logs.len() > 300 {
         let remove = state.logs.len() - 300;
         state.logs.drain(0..remove);
@@ -333,6 +373,45 @@ fn apply_market_event(state: &mut State, event: MarketEvent, tx: &mut Tx) {
                 state.market_download = None;
             }
             state.notify(format!("市场组件下载失败：{message}"), NoticeTone::Error);
+        }
+    }
+}
+
+fn apply_update_event(state: &mut State, event: UpdateEvent) {
+    match event {
+        UpdateEvent::Message(message) => {
+            if let Some(update) = state.packager_update.as_mut() {
+                update.message = message;
+            }
+        }
+        UpdateEvent::Progress { received, total } => {
+            if let Some(update) = state.packager_update.as_mut() {
+                update.received = received;
+                update.total = total;
+            }
+        }
+        UpdateEvent::UpToDate { version } => {
+            state.packager_update = None;
+            state.update_receiver = None;
+            state.notify(
+                format!("packager 已是最新版本：{version}"),
+                NoticeTone::Success,
+            );
+        }
+        UpdateEvent::Installed { path, version } => {
+            state.packager_update = None;
+            state.update_receiver = None;
+            set_edit_path(&mut state.packager_edit, &path);
+            state.logs.push(LogEvent {
+                kind: LogKind::Info,
+                text: format!("packager 已更新到 {version}：{}", path.display()),
+            });
+            state.notify(format!("packager 已更新：{version}"), NoticeTone::Success);
+        }
+        UpdateEvent::Failed(message) => {
+            state.packager_update = None;
+            state.update_receiver = None;
+            state.notify(format!("packager 更新失败：{message}"), NoticeTone::Error);
         }
     }
 }
@@ -501,6 +580,47 @@ impl State {
         sender
     }
 
+    fn ensure_update_channel(&mut self) -> Sender<UpdateEvent> {
+        let (sender, receiver) = mpsc::channel();
+        self.update_receiver = Some(receiver);
+        sender
+    }
+
+    pub fn update_packager(&mut self, _tx: &mut Tx) {
+        if self.phase.is_busy() {
+            self.notify("正在构建，不能同时更新 packager。", NoticeTone::Warning);
+            return;
+        }
+        if self.packager_update.is_some() {
+            self.notify("packager 正在更新，请稍候。", NoticeTone::Info);
+            return;
+        }
+        let Some(target) = validation::optional_path_from_edit(&self.packager_edit) else {
+            self.notify("请先选择 packager.exe 的保存路径。", NoticeTone::Warning);
+            return;
+        };
+        let Some(waker) = self.waker.clone() else {
+            self.notify("Rune 运行时尚未连接。", NoticeTone::Error);
+            return;
+        };
+        if self.accelerator_enabled {
+            if let Err(error) =
+                market::normalize_accelerator_prefix(&self.accelerator_prefix_edit.text)
+            {
+                self.accelerator_error = Some(error.to_string());
+                self.notify(error.to_string(), NoticeTone::Error);
+                return;
+            }
+        }
+        let sender = self.ensure_update_channel();
+        self.packager_update = Some(PackagerUpdate {
+            message: "正在检查 packager 更新...".into(),
+            received: 0,
+            total: None,
+        });
+        self.notify("正在检查 packager 最新版本...", NoticeTone::Info);
+        updater::start_update(target, self.acceleration_settings(), sender, waker);
+    }
     fn start_initial_market_tasks(&mut self) {
         if self.market_sender.is_some() {
             return;

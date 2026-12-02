@@ -6,7 +6,7 @@ use rune::{
     TextStyle,
 };
 
-use crate::app::{MarketDownload, State, DEFAULT_TIMESTAMP_URL};
+use crate::app::{MarketDownload, PackagerUpdate, State, DEFAULT_TIMESTAMP_URL};
 use crate::build_job::LogKind;
 use crate::i18n::{self, Language};
 use crate::market::{self, ComponentKind};
@@ -820,6 +820,7 @@ fn settings_page(state: &State, p: Paint) -> El {
                 )),
         )
         .child(language_card(state, p))
+        .child(packager_update_card(state, p))
         .child(network_card)
         .child(
             card(
@@ -1038,6 +1039,80 @@ fn download_progress(p: Paint, download: &MarketDownload) -> El {
         )
 }
 
+fn packager_update_card(state: &State, p: Paint) -> El {
+    let path = state.packager_edit.text.trim();
+    let path = if path.is_empty() {
+        "未选择 packager.exe".to_string()
+    } else {
+        path.to_string()
+    };
+    let updating = state.packager_update.is_some();
+    let mut button = button_tx(
+        p,
+        "settings-update-packager",
+        "检查并更新 packager",
+        ButtonKind::Primary,
+        |s: &mut State, tx| s.update_packager(tx),
+    );
+    if updating {
+        button = button.disabled(true).opacity(0.55);
+    }
+    let mut body = card(
+        p,
+        "更新 packager",
+        "从官方 GitHub Release 下载最新 packager.exe，校验 SHA-256 后原子替换当前文件。",
+    )
+    .child(setting_path_row(p, "当前 packager", &path))
+    .child(
+        row().w_full().gap(8.0).center_y().child(button).child(
+            text("使用当前 GitHub 加速设置；构建期间不能更新。")
+                .font(CAPTION)
+                .color(p.faint),
+        ),
+    );
+    if let Some(update) = state.packager_update.as_ref() {
+        body = body.child(packager_update_progress(p, update));
+    } else {
+        body = body.child(info_box(
+            p,
+            "更新只替换 packager.exe，不会修改 AIP 配置、构建目录或输入文件。",
+            p.info,
+        ));
+    }
+    body
+}
+
+fn packager_update_progress(p: Paint, update: &PackagerUpdate) -> El {
+    let fraction = update
+        .total
+        .filter(|total| *total > 0)
+        .map(|total| (update.received as f32 / total as f32).clamp(0.0, 1.0))
+        .unwrap_or(0.12);
+    let bytes = match update.total {
+        Some(total) => format!("{} / {}", human_bytes(update.received), human_bytes(total)),
+        None => human_bytes(update.received),
+    };
+    col()
+        .w_full()
+        .gap(7.0)
+        .padding(11.0)
+        .radius(8.0)
+        .fill(p.field)
+        .border(1.0, p.border)
+        .child(
+            row()
+                .justify_between()
+                .child(text(i18n::tr(&update.message)).font(CAPTION).color(p.info))
+                .child(text(bytes).font(MONO_SMALL).color(p.muted)),
+        )
+        .child(
+            el().w_full()
+                .h(5.0)
+                .radius(3.0)
+                .fill(p.surface)
+                .child(el().w_frac(fraction).h(5.0).radius(3.0).fill(p.accent)),
+        )
+}
 fn setting_field(
     p: Paint,
     key: &str,
@@ -2129,6 +2204,7 @@ mod tests {
         assert!(runtime.find("settings-accelerator-prefix").is_some());
         assert!(runtime.find("settings-auto-detect").is_some());
         assert!(runtime.find("settings-detect-workspace").is_some());
+        assert!(runtime.find("settings-update-packager").is_some());
         for code in ["en", "zh-cn", "hi", "es", "fr", "ar"] {
             assert!(runtime.find(&format!("language-{code}")).is_some());
         }

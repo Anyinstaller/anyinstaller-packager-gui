@@ -21,6 +21,7 @@
 - **国际化**：支持 English、简体中文、हिन्दी、Español、Français、العربية，切换后立即生效并持久化；阿拉伯语界面使用 RTL 布局。
 - **GitHub 加速**：通过 `ipwho.is` 检测出口 IP；中国 CN 首次默认启用 `https://gh.meali.top/`，支持自定义、手动开关和直连回退。
 - **实时构建日志**：后台线程执行 packager，不阻塞 UI；stdout/stderr 实时进入右侧日志面板。
+- **packager 自更新**：设置页一键检查官方最新 Release，支持 GitHub 加速、SHA-256 校验、版本比较和同目录原子替换。
 - **工作区自动定位**：从当前目录或可执行文件位置向上寻找 `packager/`、`stub/`、`voidbackend/` 等同级仓库。
 - **保留本机路径**：市场只负责下载和填充路径，stub、client、backend 始终可以在构建输入页手动覆盖。
 - **无头验收**：支持 Rune 的 `--snap`、`--tree` 和场景参数，便于自动检查界面。

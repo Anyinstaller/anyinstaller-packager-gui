@@ -12,6 +12,7 @@ mod market;
 mod model;
 mod settings;
 mod ui;
+mod updater;
 mod validation;
 
 use rune::{App, AppSpec, ColorScheme};
