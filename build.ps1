@@ -5,10 +5,10 @@ $Dist = Join-Path $Root "dist"
 $Gui = Join-Path $Root "target/release/anyinstaller-packager-gui.exe"
 $Packager = Join-Path (Split-Path -Parent $Root) "packager/target/release/packager.exe"
 
-cargo build --release --manifest-path (Join-Path $Root "Cargo.toml")
+cargo build --release --locked --manifest-path (Join-Path $Root "Cargo.toml")
 if ($LASTEXITCODE -ne 0) { throw "GUI build failed with exit code $LASTEXITCODE" }
 
-cargo build --release --manifest-path (Join-Path (Split-Path -Parent $Root) "packager/Cargo.toml")
+cargo build --release --locked --manifest-path (Join-Path (Split-Path -Parent $Root) "packager/Cargo.toml")
 if ($LASTEXITCODE -ne 0) { throw "packager build failed with exit code $LASTEXITCODE" }
 
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null

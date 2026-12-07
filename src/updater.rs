@@ -362,6 +362,8 @@ fn packager_version(path: &Path) -> Result<String> {
     if !path.is_file() {
         bail!("packager.exe 不存在：{}", path.display());
     }
+    crate::authenticode::verify_file(path)
+        .with_context(|| format!("packager.exe 未通过 Authenticode 验证：{}", path.display()))?;
     let mut command = Command::new(path);
     command
         .arg("--version")
@@ -513,6 +515,15 @@ mod tests {
         assert!(version.contains("packager"));
         assert!(!packager_version(&target).unwrap().is_empty());
     }
+    #[test]
+    fn unsigned_packager_is_rejected_before_execution() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("packager.exe");
+        std::fs::write(&path, b"MZ").unwrap();
+        let error = packager_version(&path).unwrap_err();
+        assert!(format!("{error:#}").contains("Authenticode"));
+    }
+
     #[test]
     fn extract_rejects_extra_zip_entries() {
         let dir = tempdir().unwrap();

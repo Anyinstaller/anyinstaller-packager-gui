@@ -1,9 +1,11 @@
 //! Anyinstaller Packager GUI: author AIP v1 config and build installers in one place.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod app;
+#[allow(unsafe_code)]
+mod authenticode;
 mod build_job;
 mod config_file;
 mod detect;
