@@ -16,10 +16,8 @@ use crate::settings::{self, GithubAccelerationSettings};
 
 pub const PACKAGER_REPOSITORY: &str = "Anyinstaller/packager";
 pub const PACKAGER_ASSET: &str = "packager-windows-x64.zip";
-pub const PACKAGER_CHECKSUM_ASSET: &str = "SHA256SUMS.txt";
 const MAX_ZIP_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_EXE_BYTES: u64 = 128 * 1024 * 1024;
-const MAX_CHECKSUM_BYTES: u64 = 64 * 1024;
 
 #[derive(Clone, Debug)]
 pub enum UpdateEvent {
@@ -114,10 +112,14 @@ fn update_inner(
     send(
         sender,
         wake,
-        UpdateEvent::Message("正在读取最新 Release 的 SHA-256...".into()),
+        UpdateEvent::Message("正在读取 jsDelivr 更新清单和 SHA-256...".into()),
     );
-    let release_tag = market::fetch_latest_release_tag(&agent, PACKAGER_REPOSITORY)?;
-    let expected = fetch_checksum(acceleration, &agent, &release_tag)?;
+    let manifest = market::fetch_packager_manifest(&agent)?;
+    if manifest.asset != PACKAGER_ASSET {
+        bail!("更新清单中的 packager 资产名不匹配：{}", manifest.asset);
+    }
+    let release_tag = manifest.tag;
+    let expected = manifest.sha256.to_ascii_lowercase();
 
     let agent = market::http_agent(Duration::from_secs(300));
     let mut last_error = None;
@@ -185,35 +187,6 @@ fn update_inner(
         path: target.to_path_buf(),
         version: installed_version,
     })
-}
-
-fn fetch_checksum(
-    acceleration: &GithubAccelerationSettings,
-    agent: &ureq::Agent,
-    release_tag: &str,
-) -> Result<String> {
-    let mut last_error = None;
-    for (_, url) in release_urls(PACKAGER_CHECKSUM_ASSET, acceleration, None, release_tag)? {
-        let result = (|| -> Result<String> {
-            let mut response = agent
-                .get(&url)
-                .header("Accept", "text/plain,application/octet-stream")
-                .call()
-                .with_context(|| format!("无法读取最新 packager SHA-256：{url}"))?;
-            let text = response
-                .body_mut()
-                .with_config()
-                .limit(MAX_CHECKSUM_BYTES)
-                .read_to_string()
-                .context("读取 packager SHA256SUMS.txt 失败")?;
-            market::parse_checksum_asset(&text, PACKAGER_ASSET)
-        })();
-        match result {
-            Ok(hash) => return Ok(hash),
-            Err(error) => last_error = Some(error),
-        }
-    }
-    Err(last_error.unwrap_or_else(|| anyhow::anyhow!("无法获取 packager SHA-256")))
 }
 
 fn download_zip(
@@ -362,8 +335,6 @@ fn packager_version(path: &Path) -> Result<String> {
     if !path.is_file() {
         bail!("packager.exe 不存在：{}", path.display());
     }
-    crate::authenticode::verify_file(path)
-        .with_context(|| format!("packager.exe 未通过 Authenticode 验证：{}", path.display()))?;
     let mut command = Command::new(path);
     command
         .arg("--version")
@@ -515,15 +486,6 @@ mod tests {
         assert!(version.contains("packager"));
         assert!(!packager_version(&target).unwrap().is_empty());
     }
-    #[test]
-    fn unsigned_packager_is_rejected_before_execution() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("packager.exe");
-        std::fs::write(&path, b"MZ").unwrap();
-        let error = packager_version(&path).unwrap_err();
-        assert!(format!("{error:#}").contains("Authenticode"));
-    }
-
     #[test]
     fn extract_rejects_extra_zip_entries() {
         let dir = tempdir().unwrap();

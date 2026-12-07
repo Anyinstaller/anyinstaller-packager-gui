@@ -17,10 +17,13 @@ use crate::settings::GithubAccelerationSettings;
 
 pub const CATALOG_URL: &str =
     "https://cdn.jsdelivr.net/gh/Anyinstaller/client-backend-marketplace@main/catalog.toml";
+pub const PACKAGER_MANIFEST_URL: &str =
+    "https://cdn.jsdelivr.net/gh/Anyinstaller/client-backend-marketplace@main/packager.toml";
 pub const REGION_URL: &str = "https://ipwho.is/";
 pub const DEFAULT_GITHUB_ACCELERATOR: &str = "https://gh.meali.top/";
 const USER_AGENT: &str = concat!("Anyinstaller-Packager-GUI/", env!("CARGO_PKG_VERSION"));
 const MAX_CATALOG_BYTES: u64 = 256 * 1024;
+const MAX_PACKAGER_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_REGION_BYTES: u64 = 64 * 1024;
 const MAX_RELEASE_API_BYTES: u64 = 256 * 1024;
 const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
@@ -57,6 +60,10 @@ pub struct Component {
     pub repository: String,
     pub asset: String,
     pub checksum_asset: String,
+    #[serde(default)]
+    pub release_tag: Option<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
     pub license: String,
     #[serde(default)]
     pub homepage: String,
@@ -127,8 +134,60 @@ pub enum MarketEvent {
 }
 
 #[derive(Deserialize)]
-struct LatestRelease {
-    tag_name: String,
+pub(crate) struct PackagerManifest {
+    schema: u32,
+    pub(crate) tag: String,
+    pub(crate) asset: String,
+    pub(crate) sha256: String,
+}
+
+impl PackagerManifest {
+    fn validate(&self) -> Result<()> {
+        if self.schema != 1 {
+            bail!("packager.toml schema 必须为 1");
+        }
+        validate_release_tag(&self.tag)?;
+        validate_release_part(&self.asset, "packager.asset")?;
+        if self.sha256.len() != 64 || !self.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            bail!("packager.toml 的 SHA-256 格式无效");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct LatestRelease {
+    pub(crate) tag_name: String,
+    #[serde(default)]
+    pub(crate) assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ReleaseAsset {
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) digest: Option<String>,
+}
+
+impl LatestRelease {
+    pub(crate) fn asset_sha256(&self, name: &str) -> Result<String> {
+        let asset = self
+            .assets
+            .iter()
+            .find(|asset| asset.name == name)
+            .with_context(|| format!("Release 中缺少资产：{name}"))?;
+        let digest = asset
+            .digest
+            .as_deref()
+            .with_context(|| format!("Release 资产缺少 GitHub SHA-256 digest：{name}"))?;
+        let Some(hash) = digest.strip_prefix("sha256:") else {
+            bail!("Release 资产 digest 不是 SHA-256：{name}");
+        };
+        if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            bail!("Release 资产 SHA-256 digest 格式无效：{name}");
+        }
+        Ok(hash.to_ascii_lowercase())
+    }
 }
 #[derive(Deserialize)]
 struct RegionResponse {
@@ -267,7 +326,24 @@ pub fn normalize_accelerator_prefix(value: &str) -> Result<String> {
     Ok(value)
 }
 
-pub(crate) fn fetch_latest_release_tag(agent: &ureq::Agent, repository: &str) -> Result<String> {
+pub(crate) fn fetch_packager_manifest(agent: &ureq::Agent) -> Result<PackagerManifest> {
+    let mut response = agent
+        .get(PACKAGER_MANIFEST_URL)
+        .header("Accept", "text/plain,application/toml")
+        .call()
+        .with_context(|| format!("无法读取 packager 更新清单：{PACKAGER_MANIFEST_URL}"))?;
+    let text = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_PACKAGER_MANIFEST_BYTES)
+        .read_to_string()
+        .context("读取 packager 更新清单失败")?;
+    let manifest: PackagerManifest = toml::from_str(&text).context("packager 更新清单格式无效")?;
+    manifest.validate()?;
+    Ok(manifest)
+}
+
+pub(crate) fn fetch_latest_release(agent: &ureq::Agent, repository: &str) -> Result<LatestRelease> {
     validate_repository(repository)?;
     let url = format!("https://api.github.com/repos/{repository}/releases/latest");
     let mut response = agent
@@ -284,7 +360,7 @@ pub(crate) fn fetch_latest_release_tag(agent: &ureq::Agent, repository: &str) ->
     let release: LatestRelease =
         serde_json::from_str(&text).context("GitHub Release API 响应无效")?;
     validate_release_tag(&release.tag_name)?;
-    Ok(release.tag_name)
+    Ok(release)
 }
 
 pub(crate) fn release_asset_urls(
@@ -347,20 +423,6 @@ pub fn download_urls(
     .into_iter()
     .map(|(_, url)| url)
     .collect())
-}
-
-fn asset_urls(
-    component: &Component,
-    asset: &str,
-    acceleration: &GithubAccelerationSettings,
-    tag: &str,
-) -> Result<Vec<String>> {
-    Ok(
-        release_asset_urls(&component.repository, asset, tag, acceleration, None)?
-            .into_iter()
-            .map(|(_, url)| url)
-            .collect(),
-    )
 }
 
 fn validate_release_tag(tag: &str) -> Result<()> {
@@ -430,8 +492,14 @@ fn download_and_install(
             message: "正在读取最新 Release 的 SHA-256...".into(),
         },
     );
-    let tag = fetch_latest_release_tag(&agent, &component.repository)?;
-    let sha256 = fetch_latest_checksum(component, acceleration, &agent, &tag)?;
+    let (tag, sha256) = match (&component.release_tag, &component.sha256) {
+        (Some(tag), Some(sha256)) => (tag.clone(), sha256.to_ascii_lowercase()),
+        _ => {
+            let release = fetch_latest_release(&agent, &component.repository)?;
+            let sha256 = release.asset_sha256(&component.asset)?;
+            (release.tag_name.clone(), sha256)
+        }
+    };
     if let Some(existing) = installed_component_for_hash(component, &sha256) {
         send(
             sender,
@@ -539,37 +607,7 @@ fn download_and_install(
     installed_component_for_hash(component, &sha256).context("组件已下载但没有找到可执行文件")
 }
 
-fn fetch_latest_checksum(
-    component: &Component,
-    acceleration: &GithubAccelerationSettings,
-    agent: &ureq::Agent,
-    tag: &str,
-) -> Result<String> {
-    let urls = asset_urls(component, &component.checksum_asset, acceleration, tag)?;
-    let mut last_error = None;
-    for url in urls {
-        let result = (|| -> Result<String> {
-            let mut response = agent
-                .get(&url)
-                .header("Accept", "text/plain,application/octet-stream")
-                .call()
-                .with_context(|| format!("无法读取最新 Release 校验文件：{url}"))?;
-            let text = response
-                .body_mut()
-                .with_config()
-                .limit(64 * 1024)
-                .read_to_string()
-                .context("读取 Release 校验文件失败")?;
-            parse_checksum_asset(&text, &component.asset)
-        })();
-        match result {
-            Ok(hash) => return Ok(hash),
-            Err(error) => last_error = Some(error),
-        }
-    }
-    Err(last_error.unwrap_or_else(|| anyhow::anyhow!("无法获取 SHA-256 校验文件")))
-}
-
+#[cfg(test)]
 pub(crate) fn parse_checksum_asset(text: &str, asset: &str) -> Result<String> {
     for line in text.lines() {
         let mut fields = line.split_whitespace();
@@ -771,6 +809,14 @@ fn validate_component(component: &Component) -> Result<()> {
     }
     validate_release_part(&component.asset, "asset")?;
     validate_release_part(&component.checksum_asset, "checksum_asset")?;
+    if let Some(tag) = &component.release_tag {
+        validate_release_tag(tag)?;
+    }
+    if let Some(hash) = &component.sha256 {
+        if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            bail!("组件 {} 的 sha256 无效", component.id);
+        }
+    }
     if component.license.trim().is_empty()
         || component.license.len() > 80
         || component.license.chars().any(char::is_control)
@@ -902,6 +948,8 @@ mod tests {
             repository: "Anyinstaller/voidbackend".into(),
             asset: "backend-windows-x64.zip".into(),
             checksum_asset: "SHA256SUMS.txt".into(),
+            release_tag: None,
+            sha256: None,
             license: "MPL-2.0".into(),
             homepage: "https://github.com/Anyinstaller/voidbackend".into(),
             source_repository: "Anyinstaller/voidbackend".into(),
@@ -910,6 +958,27 @@ mod tests {
             official: true,
             description: "Test backend".into(),
         }
+    }
+
+    #[test]
+    fn parses_packager_manifest_and_release_digest() {
+        let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let manifest_text = format!(
+            "schema = 1\ntag = \"v0.2.0\"\nasset = \"packager-windows-x64.zip\"\nsha256 = \"{hash}\"\n"
+        );
+        let manifest: PackagerManifest = toml::from_str(&manifest_text).unwrap();
+        manifest.validate().unwrap();
+        assert_eq!(manifest.tag, "v0.2.0");
+
+        let release: LatestRelease = serde_json::from_str(&format!(
+            r#"{{"tag_name":"v0.2.0","assets":[{{"name":"packager-windows-x64.zip","digest":"sha256:{hash}"}}]}}"#
+        ))
+        .unwrap();
+        assert_eq!(
+            release.asset_sha256("packager-windows-x64.zip").unwrap(),
+            hash
+        );
+        assert!(release.asset_sha256("missing.zip").is_err());
     }
 
     #[test]
@@ -944,7 +1013,8 @@ mod tests {
     #[ignore = "reads the official packager release checksum through the default accelerator"]
     fn default_acceleration_can_read_latest_release_checksum() {
         let agent = http_agent(Duration::from_secs(60));
-        let tag = fetch_latest_release_tag(&agent, "Anyinstaller/packager").unwrap();
+        let release = fetch_latest_release(&agent, "Anyinstaller/packager").unwrap();
+        let tag = release.tag_name;
         let acceleration = GithubAccelerationSettings {
             enabled: true,
             prefix: DEFAULT_GITHUB_ACCELERATOR.into(),

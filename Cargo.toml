@@ -1,6 +1,6 @@
 [package]
 name = "anyinstaller-packager-gui"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 license = "MPL-2.0"
 description = "A one-stop desktop GUI for editing AIP packages and building signed Anyinstaller installers"
@@ -11,7 +11,6 @@ anyhow = "1.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.10"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Security_WinTrust"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "4918969f04dce020f63b34e024368a86e5e1857d", features = ["native-file-dialog", "segmenter-dictionaries"] }
 toml = "0.8"
 toml_edit = "0.22"
