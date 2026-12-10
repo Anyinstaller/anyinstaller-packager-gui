@@ -92,9 +92,23 @@ pub fn tr_lang(source: &str, language: Language) -> String {
                 return (*en).to_string();
             }
         }
+        for (zh, en) in DYNAMIC_SUFFIXES {
+            if let Some(rest) = source.strip_suffix(zh) {
+                return format!("{}{en}", tr_lang(rest, language));
+            }
+        }
         for (zh, en) in DYNAMIC_PREFIXES {
             if let Some(rest) = source.strip_prefix(zh) {
-                return format!("{en}{rest}");
+                return format!("{en}{}", tr_lang(rest, language));
+            }
+        }
+        if let Some((left, right)) = source.split_once('：') {
+            let translated_left = tr_lang(left, language);
+            if !translated_left
+                .chars()
+                .any(|ch| ('\u{3400}'..='\u{9fff}').contains(&ch))
+            {
+                return format!("{translated_left}: {right}");
             }
         }
         if let Some(rest) = source
@@ -149,6 +163,246 @@ static DYNAMIC_PREFIXES: &[(&str, &str)] = &[
     ),
     ("保存配置失败：", "Failed to save configuration: "),
     ("构建准备失败：", "Build preparation failed: "),
+    ("环境变量 ", "Environment variable "),
+    ("图标文件无效：", "Invalid icon file: "),
+    ("背景图片无效：", "Invalid background image: "),
+    ("请选择", "Select "),
+    ("应用名称不能超过 ", "App name must not exceed "),
+    (
+        "环境变量引用未闭合：",
+        "Unterminated environment variable reference: ",
+    ),
+    (
+        "环境变量引用为空：",
+        "Empty environment variable reference: ",
+    ),
+    (
+        "默认安装位置必须是本地绝对盘符路径：",
+        "Install location must be an absolute local drive path: ",
+    ),
+    (
+        "路径组件不能以点或空格结尾：",
+        "Path component must not end with a dot or space: ",
+    ),
+    (
+        "路径包含 Windows 保留设备名：",
+        "Path contains a reserved Windows device name: ",
+    ),
+    (
+        "默认安装位置不能是盘符根目录：",
+        "Install location must not be a drive root: ",
+    ),
+    ("默认安装位置不能是", "Install location must not be "),
+    (
+        "市场目录已从 jsDelivr 加载，共 ",
+        "Market catalog loaded from jsDelivr: ",
+    ),
+    ("市场目录加载失败：", "Market catalog load failed: "),
+    ("packager 已是最新版本：", "Packager is up to date: "),
+    ("packager 已更新到 ", "Packager updated to "),
+    ("packager 已更新：", "Packager updated: "),
+    ("packager 更新失败：", "Packager update failed: "),
+    ("检测到国内出口 ", "Detected domestic exit "),
+    ("检测到海外出口 ", "Detected overseas exit "),
+    (
+        "保存加速设置失败：",
+        "Failed to save acceleration settings: ",
+    ),
+    ("已定位工作区：", "Workspace located: "),
+    ("已自动定位 ", "Detected "),
+    ("输入校验失败：", "Input validation failed: "),
+    ("打包完成：", "Build completed: "),
+    ("packager 退出码：", "Packager exit code: "),
+    ("构建路径不是目录：", "Build path is not a directory: "),
+    (
+        "输出文件必须位于构建目录之外：",
+        "Output file must be outside the build directory: ",
+    ),
+    ("无法启动 packager：", "Failed to start packager: "),
+    ("等待 packager 失败：", "Failed waiting for packager: "),
+    (
+        "读取 packager 输出失败：",
+        "Failed to read packager output: ",
+    ),
+    (
+        "客户端资源目录不存在：",
+        "Client assets directory does not exist: ",
+    ),
+    (
+        "客户端资源目录不能是重解析点：",
+        "Client assets directory must not be a reparse point: ",
+    ),
+    (
+        "客户端资源路径不是目录：",
+        "Client assets path is not a directory: ",
+    ),
+    (
+        "客户端资源中不能包含重解析点：",
+        "Client assets must not contain reparse points: ",
+    ),
+    (
+        "客户端资源只能包含普通文件：",
+        "Client assets may contain only regular files: ",
+    ),
+    ("资源路径越界：", "Asset path escapes its root: "),
+    ("无法同步客户端资源：", "Failed to sync client assets: "),
+    ("无法同步 ", "Failed to sync "),
+    ("无法读取资源目录：", "Failed to read assets directory: "),
+    ("无法读取资源元数据：", "Failed to read asset metadata: "),
+    ("无法创建资源目录：", "Failed to create assets directory: "),
+    ("无法创建输出目录：", "Failed to create output directory: "),
+    ("无法创建构建目录：", "Failed to create build directory: "),
+    (
+        "无法创建更新临时文件：",
+        "Failed to create update temporary file: ",
+    ),
+    (
+        "无法创建解压目录：",
+        "Failed to create extraction directory: ",
+    ),
+    ("无法创建目录：", "Failed to create directory: "),
+    ("无法写入 ", "Failed to write "),
+    ("无法解析路径：", "Failed to resolve path: "),
+    ("无法解析 ", "Failed to resolve "),
+    (
+        "无法读取 packager 更新清单：",
+        "Failed to read packager update manifest: ",
+    ),
+    (
+        "无法读取最新 Release 元数据：",
+        "Failed to read latest Release metadata: ",
+    ),
+    (
+        "无法读取 packager 下载流",
+        "Failed to read packager download stream",
+    ),
+    (
+        "无法创建 packager 目录：",
+        "Failed to create packager directory: ",
+    ),
+    (
+        "无法创建更新缓存目录：",
+        "Failed to create update cache directory: ",
+    ),
+    (
+        "更新清单中的 packager 资产名不匹配：",
+        "Update manifest packager asset name mismatch: ",
+    ),
+    ("下载 packager 失败：", "Failed to download packager: "),
+    ("无法准备新 packager：", "Failed to prepare new packager: "),
+    (
+        "无法替换 packager，文件可能正在使用：",
+        "Failed to replace packager; the file may be in use: ",
+    ),
+    ("packager ZIP 路径不安全：", "Unsafe path in packager ZIP: "),
+    (
+        "packager ZIP 路径包含非普通组件：",
+        "Packager ZIP path contains a non-normal component: ",
+    ),
+    ("packager.exe 不存在：", "packager.exe does not exist: "),
+    ("无法运行 packager.exe：", "Failed to run packager.exe: "),
+    (
+        "无法解析 packager 路径：",
+        "Failed to resolve packager path: ",
+    ),
+    ("Release 中缺少资产：", "Release is missing asset: "),
+    (
+        "Release 资产缺少 GitHub SHA-256 digest：",
+        "Release asset is missing GitHub SHA-256 digest: ",
+    ),
+    (
+        "Release 资产 digest 不是 SHA-256：",
+        "Release asset digest is not SHA-256: ",
+    ),
+    (
+        "Release 资产 SHA-256 digest 格式无效：",
+        "Release asset SHA-256 digest is invalid: ",
+    ),
+    ("ipwho.is 检测失败：", "ipwho.is detection failed: "),
+    ("ipwho.is 请求失败：", "ipwho.is request failed: "),
+    (
+        "无法创建市场缓存目录：",
+        "Failed to create marketplace cache directory: ",
+    ),
+    (
+        "压缩包中缺少可执行文件：",
+        "Archive is missing executable: ",
+    ),
+    (
+        "压缩包中缺少资源目录：",
+        "Archive is missing assets directory: ",
+    ),
+    (
+        "组件缓存被其他进程同时创建：",
+        "Component cache was created concurrently: ",
+    ),
+    ("无法提交组件缓存：", "Failed to commit component cache: "),
+    (
+        "校验文件中的 SHA-256 无效：",
+        "Invalid SHA-256 in checksum file: ",
+    ),
+    ("校验文件中没有找到 ", "Checksum file does not contain "),
+    ("下载失败：", "Download failed: "),
+    (
+        "无法创建下载临时文件：",
+        "Failed to create download temporary file: ",
+    ),
+    (
+        "SHA-256 校验失败：期望 ",
+        "SHA-256 verification failed: expected ",
+    ),
+    ("无法创建文件：", "Failed to create file: "),
+    ("解压文件失败：", "Failed to extract file: "),
+    ("ZIP 条目路径不安全：", "Unsafe ZIP entry path: "),
+    (
+        "ZIP 条目路径包含非普通组件：",
+        "ZIP entry path contains a non-normal component: ",
+    ),
+    (
+        "不支持的市场目录 schema：",
+        "Unsupported marketplace catalog schema: ",
+    ),
+    (
+        "市场目录包含重复组件 id：",
+        "Marketplace catalog contains duplicate component id: ",
+    ),
+    (
+        "GitHub 仓库名称必须使用 owner/repo 格式：",
+        "GitHub repository must use owner/repo format: ",
+    ),
+    (
+        "无法创建设置目录：",
+        "Failed to create settings directory: ",
+    ),
+    ("无法写入 GUI 设置：", "Failed to write GUI settings: "),
+];
+
+static DYNAMIC_SUFFIXES: &[(&str, &str)] = &[
+    (
+        "，已自动启用 GitHub 加速。",
+        ", GitHub acceleration enabled automatically.",
+    ),
+    (
+        "，已自动关闭 GitHub 加速。",
+        ", GitHub acceleration disabled automatically.",
+    ),
+    (" 个组件。", " components."),
+    (" 个构建输入。", " build inputs."),
+    (
+        " 个问题，已定位到第一项。",
+        " issues; moved to the first one.",
+    ),
+    (" 个字符", " characters"),
+    (" 尚未设置", " is not set"),
+    (" 不存在或不是文件", " does not exist or is not a file"),
+    (" 不存在：", " does not exist: "),
+    (" 不能是重解析点：", " must not be a reparse point: "),
+    (" 不是普通文件：", " is not a regular file: "),
+    ("，实际 ", ", actual "),
+    (" 缺少 name", " is missing name"),
+    (" 的 sha256 无效", " has an invalid sha256"),
+    (" 的 license 无效", " has an invalid license"),
+    (" 未定义", " is not defined"),
 ];
 
 static EN_FALLBACK: &[(&str, &str)] = &[
@@ -245,6 +499,123 @@ static EN_FALLBACK: &[(&str, &str)] = &[
     ("正在校验并解压 packager...", "Verifying and extracting packager..."),
     ("正在安装 packager...", "Installing packager..."),
     ("packager 更新线程意外退出。", "The packager update thread exited unexpectedly."),
+    ("尚未自动定位工作区", "Workspace has not been detected automatically"),
+    ("构建线程意外结束，请查看日志。", "The build thread exited unexpectedly; check the log."),
+    ("无法访问 ipwho.is，已按国内出口处理并自动启用加速。", "ipwho.is is unavailable; domestic routing is assumed and acceleration was enabled automatically."),
+    ("打包失败，请根据日志修正输入或签名配置。", "Build failed. Fix the inputs or signing settings based on the log."),
+    ("正在构建，不能同时更新 packager。", "A build is running; packager cannot be updated at the same time."),
+    ("packager 正在更新，请稍候。", "packager is updating; please wait."),
+    ("请先选择 packager.exe 的保存路径。", "Choose the save path for packager.exe first."),
+    ("Rune 运行时尚未连接。", "The Rune runtime is not connected yet."),
+    ("正在检查 packager 最新版本...", "Checking for the latest packager version..."),
+    ("Rune 运行时尚未就绪", "The Rune runtime is not ready"),
+    ("不可用", "Unavailable"),
+    ("Rune 运行时尚未就绪，默认国内", "The Rune runtime is not ready; defaulting to domestic"),
+    ("已有组件正在下载，请稍候。", "A component is already downloading; please wait."),
+    ("准备下载...", "Preparing download..."),
+    ("没有可用的市场缓存", "No usable marketplace cache was found"),
+    ("已启动工作区、出口 IP 与市场目录自动检测。", "Automatic workspace, exit IP, and marketplace detection started."),
+    ("未找到 Anyinstaller 工作区，请手动选择输入文件。", "No Anyinstaller workspace was found; choose input files manually."),
+    ("配置通过 AIP v1 基础校验。", "Configuration passed basic AIP v1 validation."),
+    ("当前已有打包任务在运行。", "A build task is already running."),
+    ("请选择包含运行组件的文件夹", "Choose a folder containing runtime components"),
+    ("目录中没有 client.exe、backend.exe 或 stub.exe", "The folder contains no client.exe, backend.exe, or stub.exe"),
+    ("正在整理构建目录并同步输入文件...", "Preparing the build directory and syncing inputs..."),
+    ("构建目录已就绪，开始调用 packager.exe。", "The build directory is ready; starting packager.exe."),
+    ("PFX 证书不能放在构建目录内", "The PFX certificate cannot be inside the build directory"),
+    ("PFX 模式需要填写密码环境变量名", "PFX mode requires the password environment variable name"),
+    ("输出路径缺少父目录", "The output path has no parent directory"),
+    ("输出文件已存在；启用“覆盖已有输出”后才能替换", "The output file already exists; enable overwrite before replacing it"),
+    ("无法写入构建目录中的 config.toml", "Failed to write config.toml in the build directory"),
+    ("packager.toml schema 必须为 1", "packager.toml schema must be 1"),
+    ("packager.toml 的 SHA-256 格式无效", "packager.toml contains an invalid SHA-256"),
+    ("无法从 jsDelivr 获取市场目录", "Failed to fetch the marketplace catalog from jsDelivr"),
+    ("读取市场目录失败", "Failed to read the marketplace catalog"),
+    ("catalog.toml 格式无效", "catalog.toml has an invalid format"),
+    ("出口 IP 检测请求失败", "Exit IP detection request failed"),
+    ("读取 ipwho.is 响应失败", "Failed to read the ipwho.is response"),
+    ("ipwho.is 响应格式无效", "The ipwho.is response has an invalid format"),
+    ("ipwho.is 响应缺少 country_code", "The ipwho.is response is missing country_code"),
+    ("未知", "Unknown"),
+    ("GitHub 加速地址必须以 http:// 或 https:// 开头", "GitHub acceleration URL must start with http:// or https://"),
+    ("GitHub 加速地址不能包含空白或控制字符", "GitHub acceleration URL must not contain whitespace or control characters"),
+    ("读取 packager 更新清单失败", "Failed to read the packager update manifest"),
+    ("packager 更新清单格式无效", "The packager update manifest has an invalid format"),
+    ("读取 GitHub Release API 响应失败", "Failed to read the GitHub Release API response"),
+    ("GitHub Release API 响应无效", "The GitHub Release API response is invalid"),
+    ("已存在与最新 Release 匹配的缓存，直接复用。", "A cache matching the latest Release already exists; reusing it."),
+    ("正在通过 GitHub 加速下载...", "Downloading through GitHub acceleration..."),
+    ("正在从 GitHub 直连下载...", "Downloading directly from GitHub..."),
+    ("加速下载的 SHA-256 不匹配，回退到 GitHub 直连。", "Accelerated download SHA-256 mismatch; falling back to GitHub direct."),
+    ("加速下载失败，回退到 GitHub 直连。", "Accelerated download failed; falling back to GitHub direct."),
+    ("组件缓存路径无效", "Component cache path is invalid"),
+    ("组件已下载但没有找到可执行文件", "Component downloaded but no executable was found"),
+    ("下载文件超过 512 MiB 限制", "Downloaded file exceeds the 512 MiB limit"),
+    ("读取下载内容失败", "Failed to read downloaded content"),
+    ("写入下载文件失败", "Failed to write the downloaded file"),
+    ("刷新下载文件失败", "Failed to flush the downloaded file"),
+    ("无法打开下载文件进行哈希校验", "Failed to open the downloaded file for hash verification"),
+    ("读取下载文件失败", "Failed to read the downloaded file"),
+    ("无法打开组件 ZIP", "Failed to open the component ZIP"),
+    ("组件 ZIP 格式无效", "Component ZIP has an invalid format"),
+    ("组件 ZIP 条目过多", "Component ZIP has too many entries"),
+    ("读取 ZIP 条目失败", "Failed to read ZIP entry"),
+    ("组件 ZIP 不能包含加密条目", "Component ZIP must not contain encrypted entries"),
+    ("组件 ZIP 不能包含符号链接", "Component ZIP must not contain symbolic links"),
+    ("组件 ZIP 单文件超过 512 MiB", "A component ZIP file exceeds 512 MiB"),
+    ("组件 ZIP 解压后超过 1 GiB", "Component ZIP expands beyond 1 GiB"),
+    ("市场目录没有组件", "The marketplace catalog has no components"),
+    ("无法序列化 GUI 设置", "Failed to serialize GUI settings"),
+    ("正在自动检测", "Detecting automatically"),
+    ("透明", "Transparent"),
+    ("最新 Release", "Latest Release"),
+    ("例如 path\\to\\client\\assets", "For example path\\to\\client\\assets"),
+    ("packager 自更新只支持 Windows", "packager self-update is supported only on Windows"),
+    ("请选择文件名严格为 packager.exe 的路径", "Choose a path whose file name is exactly packager.exe"),
+    ("packager 路径缺少父目录", "The packager path has no parent directory"),
+    ("正在读取 jsDelivr 更新清单和 SHA-256...", "Reading the jsDelivr update manifest and SHA-256..."),
+    ("正在通过 GitHub 加速下载 packager...", "Downloading packager through GitHub acceleration..."),
+    ("正在从 GitHub 直接下载 packager...", "Downloading packager directly from GitHub..."),
+    ("正在校验并解压 packager...", "Verifying and extracting packager..."),
+    ("正在安装 packager...", "Installing packager..."),
+    ("下载的 packager.exe 无法运行或没有有效版本号", "The downloaded packager.exe cannot run or has no valid version"),
+    ("新 packager.exe 安装后无法验证版本", "The new packager.exe could not be verified after installation"),
+    ("packager ZIP 超过 64 MiB", "packager ZIP exceeds 64 MiB"),
+    ("读取 packager 下载流失败", "Failed to read the packager download stream"),
+    ("写入 packager 临时文件失败", "Failed to write the packager temporary file"),
+    ("刷新 packager 临时文件失败", "Failed to flush the packager temporary file"),
+    ("无法打开 packager ZIP", "Failed to open packager ZIP"),
+    ("packager ZIP 格式无效", "packager ZIP has an invalid format"),
+    ("读取 packager ZIP 条目失败", "Failed to read packager ZIP entry"),
+    ("packager ZIP 不能包含加密条目", "packager ZIP must not contain encrypted entries"),
+    ("packager ZIP 不能包含符号链接", "packager ZIP must not contain symbolic links"),
+    ("packager ZIP 只能包含根目录的 packager.exe", "packager ZIP may contain only root packager.exe"),
+    ("packager ZIP 包含重复的 packager.exe", "packager ZIP contains duplicate packager.exe"),
+    ("packager.exe 超过 128 MiB", "packager.exe exceeds 128 MiB"),
+    ("解压 packager.exe 失败", "Failed to extract packager.exe"),
+    ("packager.exe 解压后大小与 ZIP 声明不一致", "Extracted packager.exe size does not match the ZIP declaration"),
+    ("packager ZIP 缺少 packager.exe", "packager ZIP is missing packager.exe"),
+    ("无法安装新 packager.exe", "Failed to install the new packager.exe"),
+    ("新 packager.exe 验证失败，已恢复旧版本", "New packager.exe verification failed; the previous version was restored"),
+    ("packager.exe --version 返回失败状态", "packager.exe --version returned a failure status"),
+    ("packager.exe 没有输出版本号", "packager.exe did not output a version"),
+    ("应用名称不能为空", "App name cannot be empty"),
+    ("应用名称不能包含控制字符", "App name cannot contain control characters"),
+    ("默认安装位置不能为空", "Default install location cannot be empty"),
+    ("默认安装位置过长", "Default install location is too long"),
+    ("图片路径包含控制字符", "Image path contains control characters"),
+    ("图片路径必须是本机文件，不能是 URL", "Image path must be a local file, not a URL"),
+    ("图片路径不能是 UNC 或设备路径", "Image path cannot be a UNC or device path"),
+    ("默认安装位置包含控制字符", "Default install location contains control characters"),
+    ("默认安装位置不能包含备用数据流", "Default install location cannot contain an alternate data stream"),
+    ("默认安装位置不能包含 . 或 ..", "Default install location cannot contain . or .."),
+    ("Windows 目录", "Windows directory"),
+    ("Program Files 根目录", "Program Files root"),
+    ("Program Files (x86) 根目录", "Program Files (x86) root"),
+    ("ProgramData 根目录", "ProgramData root"),
+    ("桌面", "Desktop"),
+    ("用户主目录", "User profile"),
+    ("开始菜单根目录", "Start Menu root"),
 ];
 
 static TRANSLATIONS: &[Translation] = translations![
@@ -417,7 +788,25 @@ static TRANSLATIONS: &[Translation] = translations![
     ("未找到", "Not found", "नहीं मिला", "No encontrado", "Introuvable", "غير موجود"),
     ("将创建", "Will be created", "बनाया जाएगा", "Se creará", "Sera créé", "سيتم إنشاؤه"),
     ("待生成", "Not generated", "अभी नहीं बना", "Pendiente", "À générer", "لم يُنشأ"),
-    ("待选择", "Not selected", "चयनित नहीं", "Sin seleccionar", "Non sélectionné", "غير محدد"),
+    ("请选择构建目录", "Select build directory", "बिल्ड निर्देशिका चुनें", "Seleccionar directorio de compilación", "Sélectionner le dossier de build", "اختر مجلد البناء"),
+    ("构建路径不是目录", "Build path is not a directory", "बिल्ड पथ निर्देशिका नहीं है", "La ruta de compilación no es un directorio", "Le chemin de build n’est pas un dossier", "مسار البناء ليس مجلدًا"),
+    ("客户端资源路径不是目录", "Client assets path is not a directory", "क्लाइंट संसाधन पथ निर्देशिका नहीं है", "La ruta de recursos del cliente no es un directorio", "Le chemin des ressources client n’est pas un dossier", "مسار موارد العميل ليس مجلدًا"),
+    ("请选择输出文件", "Select output file", "आउटपुट फ़ाइल चुनें", "Seleccionar archivo de salida", "Sélectionner le fichier de sortie", "اختر ملف الإخراج"),
+    ("输出文件必须使用 .exe 扩展名", "Output file must use the .exe extension", "आउटपुट फ़ाइल का एक्सटेंशन .exe होना चाहिए", "El archivo de salida debe usar la extensión .exe", "Le fichier de sortie doit utiliser l’extension .exe", "يجب أن يستخدم ملف الإخراج امتداد .exe"),
+    ("输出路径不能是目录", "Output path cannot be a directory", "आउटपुट पथ निर्देशिका नहीं हो सकता", "La ruta de salida no puede ser un directorio", "Le chemin de sortie ne peut pas être un dossier", "لا يمكن أن يكون مسار الإخراج مجلدًا"),
+    ("输出文件已存在；请启用覆盖选项", "Output file already exists; enable overwrite", "आउटपुट फ़ाइल पहले से मौजूद है; ओवरराइट सक्षम करें", "El archivo de salida ya existe; activa sobrescribir", "Le fichier de sortie existe déjà ; activez l’écrasement", "ملف الإخراج موجود بالفعل؛ فعّل الاستبدال"),
+    ("输出文件必须位于构建目录之外", "Output file must be outside the build directory", "आउटपुट फ़ाइल बिल्ड निर्देशिका के बाहर होनी चाहिए", "El archivo de salida debe estar fuera del directorio de compilación", "Le fichier de sortie doit être hors du dossier de build", "يجب أن يكون ملف الإخراج خارج مجلد البناء"),
+    ("证书指纹必须是 40 个十六进制字符", "Certificate thumbprint must be 40 hexadecimal characters", "प्रमाणपत्र थंबप्रिंट 40 हेक्साडेसिमल अक्षरों का होना चाहिए", "La huella del certificado debe tener 40 caracteres hexadecimales", "L’empreinte du certificat doit contenir 40 caractères hexadécimaux", "يجب أن تتكون بصمة الشهادة من 40 حرفًا سداسيًا عشريًا"),
+    ("PFX 证书", "PFX certificate", "PFX प्रमाणपत्र", "Certificado PFX", "Certificat PFX", "شهادة PFX"),
+    ("请填写保存 PFX 密码的环境变量名", "Enter the environment variable that stores the PFX password", "PFX पासवर्ड रखने वाले एनवायरनमेंट वेरिएबल का नाम दर्ज करें", "Introduce la variable de entorno que guarda la contraseña PFX", "Saisissez la variable d’environnement contenant le mot de passe PFX", "أدخل اسم متغير البيئة الذي يخزن كلمة مرور PFX"),
+    ("时间戳地址必须是 http:// 或 https:// URL", "Timestamp URL must use http:// or https://", "टाइमस्टैम्प URL को http:// या https:// होना चाहिए", "La URL de sello de tiempo debe usar http:// o https://", "L’URL d’horodatage doit utiliser http:// ou https://", "يجب أن يستخدم عنوان URL للطابع الزمني http:// أو https://"),
+    ("signtool.exe 路径不存在", "signtool.exe path does not exist", "signtool.exe पथ मौजूद नहीं है", "La ruta de signtool.exe no existe", "Le chemin de signtool.exe n’existe pas", "مسار signtool.exe غير موجود"),
+    ("请选择", "Select", "चुनें", "Seleccionar", "Sélectionner", "اختر"),
+    (" 不存在或不是文件", " does not exist or is not a file", " मौजूद नहीं है या फ़ाइल नहीं है", " no existe o no es un archivo", " n’existe pas ou n’est pas un fichier", " غير موجود أو ليس ملفًا"),
+    ("环境变量 ", "Environment variable ", "एनवायरनमेंट वेरिएबल ", "Variable de entorno ", "Variable d’environnement ", "متغير البيئة "),
+    (" 尚未设置", " is not set", " सेट नहीं है", " no está definida", " n’est pas défini", " غير معيّن"),
+    ("图标文件无效：", "Invalid icon file: ", "अमान्य आइकन फ़ाइल: ", "Archivo de icono no válido: ", "Fichier d’icône non valide : ", "ملف الأيقونة غير صالح: "),
+    ("背景图片无效：", "Invalid background image: ", "अमान्य पृष्ठभूमि छवि: ", "Imagen de fondo no válida: ", "Image d’arrière-plan non valide : ", "صورة الخلفية غير صالحة: "),
 ];
 
 #[cfg(test)]
@@ -430,6 +819,65 @@ mod tests {
             assert!(!language.native_name().is_empty());
             assert!(!language.code().is_empty());
         }
+    }
+
+    fn contains_han(value: &str) -> bool {
+        value
+            .chars()
+            .any(|ch| ('\u{3400}'..='\u{9fff}').contains(&ch))
+    }
+
+    #[test]
+    fn non_chinese_validation_messages_do_not_leak_chinese() {
+        let messages = [
+            "请选择构建目录",
+            "构建路径不是目录",
+            "客户端资源路径不是目录",
+            "请选择输出文件",
+            "输出文件必须使用 .exe 扩展名",
+            "输出路径不能是目录",
+            "输出文件已存在；请启用覆盖选项",
+            "输出文件必须位于构建目录之外",
+            "证书指纹必须是 40 个十六进制字符",
+            "PFX 证书",
+            "请填写保存 PFX 密码的环境变量名",
+            "时间戳地址必须是 http:// 或 https:// URL",
+            "signtool.exe 路径不存在",
+            "请选择PFX 证书",
+            "stub.exe 不存在或不是文件",
+            "环境变量 AIP_PFX_PASSWORD 尚未设置",
+            "图标文件无效：bad image",
+            "背景图片无效：bad image",
+            "应用名称不能超过 128 个字符",
+            "默认安装位置不能是Windows 目录：C:\\Windows",
+        ];
+        for language in [
+            Language::En,
+            Language::Hi,
+            Language::Es,
+            Language::Fr,
+            Language::Ar,
+        ] {
+            for message in messages {
+                let translated = tr_lang(message, language);
+                assert!(
+                    !contains_han(&translated),
+                    "{message:?} leaked Chinese in {language:?}: {translated:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn technical_messages_fall_back_to_english() {
+        assert_eq!(
+            tr_lang("正在读取 jsDelivr 更新清单和 SHA-256...", Language::Es),
+            "Reading the jsDelivr update manifest and SHA-256..."
+        );
+        assert_eq!(
+            tr_lang("环境变量 AIP_PFX_PASSWORD 尚未设置", Language::Es),
+            "Environment variable AIP_PFX_PASSWORD is not set"
+        );
     }
 
     #[test]

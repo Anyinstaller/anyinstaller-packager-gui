@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::State;
 use crate::config_file::{self, ConfigField};
+use crate::i18n;
 use crate::model::{BackgroundMode, Issue, SignMode, Step, UiField};
 
 pub fn config_issues(state: &State) -> Vec<Issue> {
@@ -16,12 +17,12 @@ pub fn config_issues(state: &State) -> Vec<Issue> {
             ConfigField::Name => Issue {
                 field: UiField::Name,
                 step: Step::App,
-                message: problem.message,
+                message: i18n::tr(&problem.message),
             },
             ConfigField::Icon => Issue {
                 field: UiField::Icon,
                 step: Step::App,
-                message: problem.message,
+                message: i18n::tr(&problem.message),
             },
             ConfigField::Background => Issue {
                 field: match state.background_mode {
@@ -29,12 +30,12 @@ pub fn config_issues(state: &State) -> Vec<Issue> {
                     _ => UiField::BackgroundImage,
                 },
                 step: Step::App,
-                message: problem.message,
+                message: i18n::tr(&problem.message),
             },
             ConfigField::InstallLocation => Issue {
                 field: UiField::InstallLocation,
                 step: Step::Defaults,
-                message: problem.message,
+                message: i18n::tr(&problem.message),
             },
         })
         .collect()
@@ -190,7 +191,11 @@ fn validate_signing(state: &State, issues: &mut Vec<Issue>) {
                     issues,
                     UiField::PfxPasswordEnv,
                     Step::Package,
-                    format!("环境变量 {env_name} 尚未设置"),
+                    format!(
+                        "{}{env_name}{}",
+                        i18n::tr("环境变量 "),
+                        i18n::tr(" 尚未设置")
+                    ),
                 );
             }
         }
@@ -231,7 +236,7 @@ fn validate_media_files(state: &State, build_dir: &Path, issues: &mut Vec<Issue>
                 issues,
                 UiField::Icon,
                 Step::App,
-                format!("图标文件无效：{error}"),
+                format!("{}{error}", i18n::tr("图标文件无效：")),
             );
         }
     }
@@ -246,7 +251,7 @@ fn validate_media_files(state: &State, build_dir: &Path, issues: &mut Vec<Issue>
                 issues,
                 UiField::BackgroundImage,
                 Step::App,
-                format!("背景图片无效：{error}"),
+                format!("{}{error}", i18n::tr("背景图片无效：")),
             );
         }
     }
@@ -260,13 +265,18 @@ fn require_file(
     description: &str,
 ) {
     if edit.text.trim().is_empty() {
-        push(issues, field, step, format!("请选择{description}"));
+        push(
+            issues,
+            field,
+            step,
+            format!("{}{}", i18n::tr("请选择"), i18n::tr(description)),
+        );
     } else if !path_from_edit(edit).is_file() {
         push(
             issues,
             field,
             step,
-            format!("{description} 不存在或不是文件"),
+            format!("{}{}", i18n::tr(description), i18n::tr(" 不存在或不是文件")),
         );
     }
 }
@@ -275,7 +285,7 @@ fn push(issues: &mut Vec<Issue>, field: UiField, step: Step, message: impl Into<
     issues.push(Issue {
         field,
         step,
-        message: message.into(),
+        message: i18n::tr(&message.into()),
     });
 }
 
